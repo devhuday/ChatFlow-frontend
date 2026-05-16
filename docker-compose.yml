@@ -1,0 +1,19 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL}
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY}
+    ports:
+      - "8060:80"
+    env_file:
+      - .env
+    restart: always
+    #networks:
+      #- bot_network
+
+#networks:
+  #bot_network:
+    #external: true
