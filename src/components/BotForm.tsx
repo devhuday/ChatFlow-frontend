@@ -17,28 +17,25 @@ export default function BotForm({ formData, setFormData, onSave, onCancel, isSav
   const [isDropdownOpen, setIsDropdownOpen] = useState<boolean>(false);
   const [isVisualBuilderOpen, setIsVisualBuilderOpen] = useState<boolean>(false);
 
-  // Renderizado Condicional: Si el constructor visual está abierto, 
-  // REEMPLAZAMOS por completo el DOM de este formulario. No coexisten.
-  if (isVisualBuilderOpen) {
-    return createPortal(
-      <div className="fixed inset-0 w-screen h-screen z-[9999] bg-[#07071A] flex flex-col overflow-hidden animate-fade-in">
-        <div className="absolute inset-0 hero-bg grain z-0">
-          <div className="grid-lines z-0" />
-        </div>
-        <div className="absolute inset-0 z-10">
-          <VisualFlowBuilder 
-            initialFlows={formData.flows || []} 
-            onSave={(flows: any) => { setFormData({ ...formData, flows }); setIsVisualBuilderOpen(false); }} 
-            onClose={() => setIsVisualBuilderOpen(false)} 
-          />
-        </div>
-      </div>,
-      document.body
-    );
-  }
-
   return (
-    <div className="max-w-4xl mx-auto bg-gradient-to-br from-[#111827] to-[#0A0A1A] rounded-[24px] border border-white/10 shadow-[0_16px_32px_rgba(0,0,0,0.4)] overflow-hidden relative z-10">
+    <>
+      {isVisualBuilderOpen && createPortal(
+        <div className="fixed inset-0 w-screen h-screen z-[9999] bg-[#07071A] flex flex-col animate-fade-in">
+          <div className="absolute inset-0 hero-bg grain z-0">
+            <div className="grid-lines z-0" />
+          </div>
+          <div className="absolute inset-0 z-10">
+            <VisualFlowBuilder 
+              initialFlows={formData.flows || []} 
+              onSave={(flows: any) => { setFormData({ ...formData, flows }); setIsVisualBuilderOpen(false); }} 
+              onClose={() => setIsVisualBuilderOpen(false)} 
+            />
+          </div>
+        </div>,
+        document.body
+      )}
+
+      <div className={`max-w-4xl mx-auto bg-gradient-to-br from-[#111827] to-[#0A0A1A] rounded-[24px] border border-white/10 shadow-[0_16px_32px_rgba(0,0,0,0.4)] overflow-hidden relative z-10 ${isVisualBuilderOpen ? 'hidden' : ''}`}>
       <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/5">
         <div className="flex items-center gap-4">
           <button
@@ -69,7 +66,7 @@ export default function BotForm({ formData, setFormData, onSave, onCancel, isSav
         </button>
       </div>
 
-      <div className="p-6 space-y-8">
+      <div className="p-6 space-y-8 overflow-y-auto max-h-[calc(100vh-190px)]">
         {/* Configuración Básica */}
         <section>
           <h3 className="text-xs font-bold text-white uppercase tracking-widest mb-4 border-b border-white/10 pb-2">Configuración Básica</h3>
@@ -176,6 +173,7 @@ export default function BotForm({ formData, setFormData, onSave, onCancel, isSav
           </div>
         </section>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
