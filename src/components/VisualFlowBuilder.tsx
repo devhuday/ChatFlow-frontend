@@ -12,7 +12,9 @@ import {
   ReactFlowProvider
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { IconX, IconDeviceFloppy, IconPlus, IconTrash, IconFileText, IconHandClick, IconPhoto, IconList } from '@tabler/icons-react';
+import { IconX, IconDeviceFloppy, IconPlus, IconTrash, IconFileText, IconHandClick, IconPhoto, IconList, IconPaperclip } from '@tabler/icons-react';
+import { api } from '../api/api';
+import CustomScrollbar from './CustomScrollbar';
 
 // Nodo Personalizado: Así se verá cada "mensaje" en el lienzo
 const FlowNode = ({ data, selected }: any) => {
@@ -20,12 +22,13 @@ const FlowNode = ({ data, selected }: any) => {
     text: <IconFileText size={16} stroke={2} />, 
     buttons: <IconHandClick size={16} stroke={2} />, 
     image: <IconPhoto size={16} stroke={2} />,
+    document: <IconPaperclip size={16} stroke={2} />,
     list: <IconList size={16} stroke={2} />
   };
-  const preview = data.actionType === 'image' ? data.payload?.url : (data.actionType === 'list' ? data.payload?.description : data.payload?.text);
+  const preview = data.actionType === 'image' ? (data.payload?.url ? 'Imagen adjunta' : 'Sin imagen configurada') : (data.actionType === 'document' ? (data.payload?.fileName || 'Documento adjunto') : data.actionType === 'list' ? data.payload?.description : data.payload?.text);
   
   return (
-    <div className={`bg-[#111827] rounded-[16px] shadow-[0_8px_16px_rgba(0,0,0,0.4)] border-2 min-w-[240px] transition-all overflow-hidden ${selected ? 'border-[#6B63F0] shadow-[0_0_20px_rgba(107,99,240,0.4)]' : 'border-white/10 hover:border-white/20'}`}>
+    <div className={`bg-[#111827] rounded-[16px] shadow-[0_8px_16px_rgba(0,0,0,0.4)] border-2 min-w-[240px] transition-all ${selected ? 'border-[#6B63F0] shadow-[0_0_20px_rgba(107,99,240,0.4)]' : 'border-white/10 hover:border-white/20'}`}>
       {/* Entrada alineada a la izquierda */}
       <Handle type="target" position={Position.Left} className="w-3.5 h-3.5 !bg-[#6B63F0] !border-2 !border-[#111827] shadow-[0_0_8px_rgba(107,99,240,0.8)]" />
       
@@ -34,7 +37,7 @@ const FlowNode = ({ data, selected }: any) => {
         <span className="text-[#818CF8] bg-[#6B63F0]/10 p-1.5 rounded-lg shadow-sm border border-[#6B63F0]/20">{typeIcons[data.actionType] || <IconFileText size={16} />}</span>
       </div>
       
-      <div className="p-4 text-sm text-[#D1D5DB] relative bg-[#111827]">
+      <div className="p-4 text-sm text-[#D1D5DB] relative bg-[#111827] rounded-b-[14px]">
         <p className={`line-clamp-2 ${(data.actionType === 'buttons' || data.actionType === 'list') ? 'mb-3' : ''}`}>{preview || 'Sin contenido configurado...'}</p>
         {data.actionType === 'buttons' && (
           <div className="flex flex-col gap-2 mt-3">
@@ -86,7 +89,7 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
   const startNodes = initialFlows.map((f: any, i: number) => ({
     id: f.id || `node_${Math.random().toString(36).substr(2,9)}`,
     type: 'flowNode',
-    position: { x: 280 * (i % 3), y: 200 * Math.floor(i / 3) },
+      position: f.position || { x: 280 * (i % 3), y: 200 * Math.floor(i / 3) },
     data: {
       trigger: f.trigger,
       actionType: f.action?.type || 'text',
@@ -94,10 +97,51 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
     }
   }));
 
+  // Recuperar las uniones visuales (edges) reconstruyendo el grafo en base a los triggers
+  const initialEdges: any[] = [];
+  
+  // 1. Intentar cargar los edges guardados explícitamente en el JSON
+  let hasSavedEdges = false;
+  initialFlows.forEach((f: any) => {
+    if (f.sourceEdges && Array.isArray(f.sourceEdges)) {
+      initialEdges.push(...f.sourceEdges);
+      hasSavedEdges = true;
+    }
+  });
+
+  // 2. Si no hay edges guardados (compatibilidad hacia atrás), reconstruirlos por texto
+  if (!hasSavedEdges) {
+    startNodes.forEach((targetNode: any) => {
+      if (!targetNode.data.trigger) return;
+      const triggerText = targetNode.data.trigger.toLowerCase().trim();
+      
+      startNodes.forEach((sourceNode: any) => {
+        if (sourceNode.id === targetNode.id) return;
+        
+        if (sourceNode.data.actionType === 'buttons') {
+          (sourceNode.data.payload?.buttons || []).forEach((b: any) => {
+            if (b.text && b.text.toLowerCase().trim() === triggerText) {
+              initialEdges.push({ id: `e_${sourceNode.id}_${b.id}_${targetNode.id}`, source: sourceNode.id, sourceHandle: b.id, target: targetNode.id });
+            }
+          });
+        } else if (sourceNode.data.actionType === 'list') {
+           (sourceNode.data.payload?.sections || []).forEach((sec: any) => {
+             (sec.rows || []).forEach((r: any) => {
+               if (r.title && r.title.toLowerCase().trim() === triggerText) {
+                 initialEdges.push({ id: `e_${sourceNode.id}_${r.id}_${targetNode.id}`, source: sourceNode.id, sourceHandle: r.id, target: targetNode.id });
+               }
+             });
+           });
+        }
+      });
+    });
+  }
+
   const [nodes, setNodes] = useState<any[]>(startNodes);
-  const [edges, setEdges] = useState<any[]>([]); // Por ahora uniones visuales manuales
+  const [edges, setEdges] = useState<any[]>(initialEdges);
   const [selectedNode, setSelectedNode] = useState<any | null>(null);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState<boolean>(false);
+  const [isUploading, setIsUploading] = useState<boolean>(false);
 
   const onNodesChange = useCallback((changes: any) => setNodes((nds) => applyNodeChanges(changes, nds)), []);
   const onEdgesChange = useCallback((changes: any) => setEdges((eds) => applyEdgeChanges(changes, eds)), []);
@@ -140,7 +184,8 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
     const payload = actionType === 'text' ? { text: '' } 
                   : actionType === 'buttons' ? { text: '', footer: '', buttons: [{ id: `btn_${Math.random().toString(36).substr(2,5)}`, text: 'Opción 1' }] }
                   : actionType === 'image' ? { url: '', caption: '' }
-                  : actionType === 'list' ? { buttonText: 'Ver Opciones', title: 'Menú de Ayuda', description: '¿En qué te ayudo?', sections: [{ title: 'Principal', rows: [{ id: `row_${Math.random().toString(36).substr(2,5)}`, title: 'Opción 1', description: '' }] }] }
+                  : actionType === 'document' ? { url: '', fileName: '', caption: '' }
+                  : actionType === 'list' ? { buttonText: 'Ver Opciones', title: 'Menú de Ayuda', description: '¿En qué te ayudo?', footerText: 'Selecciona una opción', sections: [{ title: 'Principal', rows: [{ id: `row_${Math.random().toString(36).substr(2,5)}`, title: 'Opción 1' }] }] }
                   : { text: '' };
 
     const newNode = {
@@ -154,17 +199,77 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
   };
 
   const handleUpdateNode = (field: string, value: any, isPayload = false) => {
-    setNodes((nds) => nds.map(n => {
-      if (n.id === selectedNode.id) {
-        const updatedNode = {
-          ...n,
-          data: { ...n.data, ...(isPayload ? { payload: { ...n.data.payload, [field]: value } } : { [field]: value }) }
-        };
-        setSelectedNode(updatedNode); // Actualiza la barra lateral al instante
-        return updatedNode;
+    if (!selectedNode) return;
+    
+    const updatedNode = {
+      ...selectedNode,
+      data: {
+        ...selectedNode.data,
+        ...(isPayload ? { payload: { ...selectedNode.data.payload, [field]: value } } : { [field]: value })
       }
-      return n;
-    }));
+    };
+    
+    setSelectedNode(updatedNode); // Actualiza la barra lateral al instante de manera segura
+    setNodes((nds) => nds.map((n) => (n.id === updatedNode.id ? updatedNode : n)));
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, isDocument: boolean) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedNode) return;
+
+    setIsUploading(true);
+    try {
+      const data = await api.uploadFile(file);
+      console.log('Respuesta del backend tras la subida del archivo:', data);
+
+      // Actualizamos los nodos con la respuesta en un solo tick
+      setNodes((nds) => {
+        const sn = nds.find(n => n.id === selectedNode.id);
+        if (!sn) return nds;
+        const newPayload = isDocument
+          ? { ...sn.data.payload, url: data.url, fileName: data.fileName || file.name }
+          : { ...sn.data.payload, url: data.url };
+        
+        const updated = { ...sn, data: { ...sn.data, payload: newPayload } };
+        setSelectedNode(updated);
+        return nds.map(n => n.id === updated.id ? updated : n);
+      });
+    } catch (error) {
+      console.error('Error uploading file:', error);
+      alert('Error al subir el archivo, intenta de nuevo.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  // Funciones inmutables para gestionar arrays internos del Node (Botones / Listas)
+  const updateButton = (idx: number, field: string, value: string) => {
+    const btns = selectedNode.data.payload.buttons.map((b: any, i: number) => i === idx ? { ...b, [field]: value } : b);
+    handleUpdateNode('buttons', btns, true);
+  };
+  const removeButton = (idx: number) => {
+    const btns = selectedNode.data.payload.buttons.filter((_: any, i: number) => i !== idx);
+    handleUpdateNode('buttons', btns, true);
+  };
+  const updateSectionTitle = (secIdx: number, value: string) => {
+    const secs = selectedNode.data.payload.sections.map((s: any, i: number) => i === secIdx ? { ...s, title: value } : s);
+    handleUpdateNode('sections', secs, true);
+  };
+  const removeSection = (secIdx: number) => {
+    const secs = selectedNode.data.payload.sections.filter((_: any, i: number) => i !== secIdx);
+    handleUpdateNode('sections', secs, true);
+  };
+  const updateRow = (secIdx: number, rowIdx: number, field: string, value: string) => {
+    const secs = selectedNode.data.payload.sections.map((s: any, i: number) => i === secIdx ? { ...s, rows: s.rows.map((r: any, j: number) => j === rowIdx ? { ...r, [field]: value } : r) } : s);
+    handleUpdateNode('sections', secs, true);
+  };
+  const removeRow = (secIdx: number, rowIdx: number) => {
+    const secs = selectedNode.data.payload.sections.map((s: any, i: number) => i === secIdx ? { ...s, rows: s.rows.filter((_: any, j: number) => j !== rowIdx) } : s);
+    handleUpdateNode('sections', secs, true);
+  };
+  const addRow = (secIdx: number) => {
+    const secs = selectedNode.data.payload.sections.map((s: any, i: number) => i === secIdx ? { ...s, rows: [...(s.rows || []), { id: `row_${Math.random().toString(36).substr(2,5)}`, title: 'Nueva Fila' }] } : s);
+    handleUpdateNode('sections', secs, true);
   };
 
   const handleDeleteNode = () => {
@@ -175,11 +280,38 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
 
   const handleSave = () => {
     // Reconstruimos tu JSON array exacto a partir del lienzo visual
-    const finalFlows = nodes.map(n => ({
-      id: n.id,
-      trigger: n.data.trigger,
-      action: { type: n.data.actionType, payload: n.data.payload }
-    }));
+    const finalFlows = nodes.map(n => {
+      let payload = { ...n.data.payload };
+      
+      // Limpieza exhaustiva requerida por Evolution API para listas
+      if (n.data.actionType === 'list' && payload.sections) {
+        payload.title = payload.title || 'Menú';
+        payload.buttonText = payload.buttonText || 'Ver opciones';
+        payload.footerText = payload.footerText || 'Selecciona una opción';
+        payload.description = payload.description || 'Selecciona una opción abajo';
+
+        payload.sections = payload.sections.map((sec: any) => ({
+          ...sec,
+          title: sec.title || 'Sección',
+          rows: (sec.rows || []).map((r: any) => {
+            const row = { ...r };
+            row.title = row.title || 'Opción';
+            if (!row.description || row.description.trim() === '') {
+              delete row.description; // Evolution API crashea con strings vacíos ""
+            }
+            return row;
+          })
+        }));
+      }
+
+      return {
+        id: n.id,
+        position: n.position,
+        trigger: n.data.trigger,
+        action: { type: n.data.actionType, payload },
+        sourceEdges: edges.filter((e: any) => e.source === n.id)
+      };
+    });
     onSave(finalFlows);
   };
 
@@ -225,6 +357,9 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
               <button onClick={() => handleAddNode('image')} className="flex items-center gap-3 px-4 py-3 text-sm font-semibold text-white hover:bg-white/5 transition-colors border-b border-white/5">
                 <IconPhoto size={18} stroke={1.5} className="text-[#818CF8]" /> Imagen con Texto
               </button>
+              <button onClick={() => handleAddNode('document')} className="flex items-center gap-3 px-4 py-3 text-sm font-semibold text-white hover:bg-white/5 transition-colors border-b border-white/5">
+                <IconPaperclip size={18} stroke={1.5} className="text-[#818CF8]" /> Documento (PDF, etc)
+              </button>
               <button onClick={() => handleAddNode('list')} className="flex items-center gap-3 px-4 py-3 text-sm font-semibold text-white hover:bg-white/5 transition-colors">
                 <IconList size={18} stroke={1.5} className="text-[#818CF8]" /> Lista Interactiva
               </button>
@@ -243,7 +378,7 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
               <h3 className="font-extrabold text-white tracking-tight text-lg">Configurar Nodo</h3>
             <button onClick={() => setSelectedNode(null)} className="p-2 bg-[#111827] text-[#9CA3AF] hover:text-[#F43F5E] hover:bg-[#F43F5E]/10 rounded-lg border border-white/10 shadow-sm transition-all"><IconX size={18} /></button>
           </div>
-          <div className="p-6 flex-1 overflow-y-auto space-y-6">
+          <CustomScrollbar className="p-6 flex-1 overflow-y-auto space-y-6">
             <div>
               <label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Palabra Clave (Trigger)</label>
               <input type="text" value={selectedNode.data.trigger} onChange={e => handleUpdateNode('trigger', e.target.value)} className="w-full px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none transition-all text-white placeholder:text-[#4B5563]" placeholder="Ej: hola, servicios" />
@@ -255,6 +390,7 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
                 <option value="text">Texto Simple</option>
                 <option value="buttons">Botones Interactivos</option>
                 <option value="image">Imagen con Texto</option>
+                <option value="document">Documento (PDF, Word...)</option>
                 <option value="list">Lista Interactiva</option>
               </select>
             </div>
@@ -266,13 +402,53 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
                 <div className="space-y-5">
                   <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Texto Principal</label><input type="text" value={selectedNode.data.payload?.text || ''} onChange={e => handleUpdateNode('text', e.target.value, true)} className="w-full px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="¡Hola! Elige una opción" /></div>
                   <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Pie de Página</label><input type="text" value={selectedNode.data.payload?.footer || ''} onChange={e => handleUpdateNode('footer', e.target.value, true)} className="w-full px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Opcional..." /></div>
-                  <div className="bg-[#111827]/50 p-4 border border-white/10 rounded-xl"><div className="flex items-center justify-between mb-3"><label className="block text-[10px] font-bold text-white uppercase tracking-wider">Botones</label><button onClick={() => { const btns = selectedNode.data.payload?.buttons || []; handleUpdateNode('buttons', [...btns, { id: `btn_${Math.random().toString(36).substr(2,5)}`, text: 'Nuevo' }], true); }} className="text-[10px] bg-[#6B63F0] text-white px-2.5 py-1.5 rounded-md font-bold hover:bg-[#8b5cf6] transition-colors shadow-sm">+ Añadir</button></div><div className="space-y-2">{(selectedNode.data.payload?.buttons || []).map((btn: any, idx: number) => (<div key={idx} className="flex gap-2 items-center bg-[#111827] p-2 rounded-lg border border-white/10 shadow-sm"><input type="text" value={btn.id} onChange={e => { const btns = [...selectedNode.data.payload.buttons]; btns[idx].id = e.target.value; handleUpdateNode('buttons', btns, true); }} className="w-20 px-2.5 py-1.5 text-xs bg-[#0A0A1A] border border-white/10 rounded-md font-mono focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="ID" /><input type="text" value={btn.text} onChange={e => { const btns = [...selectedNode.data.payload.buttons]; btns[idx].text = e.target.value; handleUpdateNode('buttons', btns, true); }} className="flex-1 px-2.5 py-1.5 text-xs bg-[#0A0A1A] border border-white/10 rounded-md focus:ring-1 focus:ring-[#6B63F0] outline-none font-medium text-white placeholder:text-[#4B5563]" placeholder="Texto" /><button onClick={() => { const btns = [...selectedNode.data.payload.buttons]; btns.splice(idx, 1); handleUpdateNode('buttons', btns, true); }} className="p-1.5 text-[#F43F5E] hover:text-[#fb7185] hover:bg-[#F43F5E]/10 rounded-md transition-colors"><IconTrash size={16}/></button></div>))}</div></div>
+                  <div className="bg-[#111827]/50 p-4 border border-white/10 rounded-xl"><div className="flex items-center justify-between mb-3"><label className="block text-[10px] font-bold text-white uppercase tracking-wider">Botones</label><button onClick={() => { const btns = selectedNode.data.payload?.buttons || []; handleUpdateNode('buttons', [...btns, { id: `btn_${Math.random().toString(36).substr(2,5)}`, text: 'Nuevo' }], true); }} className="text-[10px] bg-[#6B63F0] text-white px-2.5 py-1.5 rounded-md font-bold hover:bg-[#8b5cf6] transition-colors shadow-sm">+ Añadir</button></div><div className="space-y-2">{(selectedNode.data.payload?.buttons || []).map((btn: any, idx: number) => (<div key={idx} className="flex gap-2 items-center bg-[#111827] p-2 rounded-lg border border-white/10 shadow-sm"><input type="text" value={btn.id} onChange={e => updateButton(idx, 'id', e.target.value)} className="w-20 px-2.5 py-1.5 text-xs bg-[#0A0A1A] border border-white/10 rounded-md font-mono focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="ID" /><input type="text" value={btn.text} onChange={e => updateButton(idx, 'text', e.target.value)} className="flex-1 px-2.5 py-1.5 text-xs bg-[#0A0A1A] border border-white/10 rounded-md focus:ring-1 focus:ring-[#6B63F0] outline-none font-medium text-white placeholder:text-[#4B5563]" placeholder="Texto" /><button onClick={() => removeButton(idx)} className="p-1.5 text-[#F43F5E] hover:text-[#fb7185] hover:bg-[#F43F5E]/10 rounded-md transition-colors"><IconTrash size={16}/></button></div>))}</div></div>
                 </div>
               )}
               {selectedNode.data.actionType === 'image' && (
                 <div className="space-y-5">
-                  <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">URL de Imagen</label><input type="url" value={selectedNode.data.payload?.url || ''} onChange={e => handleUpdateNode('url', e.target.value, true)} className="w-full px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none font-mono text-white placeholder:text-[#4B5563]" placeholder="https://..." /></div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Subir Imagen</label>
+                    {selectedNode.data.payload?.url ? (
+                      <div className="relative group rounded-xl overflow-hidden border border-white/10">
+                        <img src={selectedNode.data.payload.url} alt="preview" className="w-full h-32 object-cover" />
+                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                          <label className="cursor-pointer bg-[#F43F5E] text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-[#fb7185] transition-colors shadow-sm">
+                            Cambiar Imagen
+                            <input type="file" accept="image/*" className="hidden" onChange={e => handleFileUpload(e, false)} disabled={isUploading} />
+                          </label>
+                        </div>
+                      </div>
+                    ) : (
+                      <label className="flex flex-col items-center justify-center w-full h-32 px-4 py-3 bg-[#111827] border-2 border-dashed border-white/10 hover:border-[#6B63F0]/50 rounded-xl text-sm transition-all cursor-pointer">
+                        {isUploading ? (
+                          <span className="text-[#818CF8] font-bold">Subiendo imagen...</span>
+                        ) : (
+                          <>
+                            <IconPhoto size={24} className="text-[#6B7280] mb-2" />
+                            <span className="text-[#9CA3AF] font-bold">Haz clic para subir imagen</span>
+                          </>
+                        )}
+                        <input type="file" accept="image/*" className="hidden" onChange={e => handleFileUpload(e, false)} disabled={isUploading} />
+                      </label>
+                    )}
+                  </div>
                   <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Caption (Texto)</label><textarea value={selectedNode.data.payload?.caption || ''} onChange={e => handleUpdateNode('caption', e.target.value, true)} className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none min-h-[80px] text-white placeholder:text-[#4B5563]" placeholder="Texto adjunto..."></textarea></div>
+                </div>
+              )}
+              {selectedNode.data.actionType === 'document' && (
+                <div className="space-y-5">
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Subir Documento</label>
+                    <label className="flex flex-col items-center justify-center w-full h-24 px-4 py-3 bg-[#111827] border-2 border-dashed border-white/10 hover:border-[#6B63F0]/50 rounded-xl text-sm transition-all cursor-pointer">
+                      {isUploading ? <span className="text-[#818CF8] font-bold">Subiendo documento...</span> : <><IconPaperclip size={24} className="text-[#6B7280] mb-2" /><span className="text-[#9CA3AF] font-bold text-center">{selectedNode.data.payload?.url ? 'Reemplazar documento' : 'Haz clic para subir documento'}</span></>}
+                      <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" className="hidden" onChange={e => handleFileUpload(e, true)} disabled={isUploading} />
+                    </label>
+                  </div>
+                  {selectedNode.data.payload?.url && (
+                    <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Nombre del Archivo (WhatsApp)</label><input type="text" value={selectedNode.data.payload?.fileName || ''} onChange={e => handleUpdateNode('fileName', e.target.value, true)} className="w-full px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Ej: catalogo.pdf" /></div>
+                  )}
+                  <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Caption (Texto opcional)</label><textarea value={selectedNode.data.payload?.caption || ''} onChange={e => handleUpdateNode('caption', e.target.value, true)} className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none min-h-[80px] text-white placeholder:text-[#4B5563]" placeholder="Texto adjunto..."></textarea></div>
                 </div>
               )}
               {selectedNode.data.actionType === 'list' && (
@@ -280,6 +456,7 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
                   <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Botón de Apertura</label><input type="text" value={selectedNode.data.payload?.buttonText || ''} onChange={e => handleUpdateNode('buttonText', e.target.value, true)} className="w-full px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Ej: Ver Opciones" /></div>
                   <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Título del Menú</label><input type="text" value={selectedNode.data.payload?.title || ''} onChange={e => handleUpdateNode('title', e.target.value, true)} className="w-full px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Menú de Ayuda" /></div>
                   <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Descripción</label><textarea value={selectedNode.data.payload?.description || ''} onChange={e => handleUpdateNode('description', e.target.value, true)} className="w-full px-4 py-3 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none min-h-[60px] resize-y text-white placeholder:text-[#4B5563]" placeholder="Selecciona una opción abajo..."></textarea></div>
+                  <div><label className="block text-[10px] font-bold text-[#9CA3AF] mb-2 uppercase tracking-wider">Pie de Página (Footer)</label><input type="text" value={selectedNode.data.payload?.footerText || ''} onChange={e => handleUpdateNode('footerText', e.target.value, true)} className="w-full px-4 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Texto inferior..." /></div>
                   
                   <div className="pt-2 border-t border-white/5">
                     <div className="flex items-center justify-between mb-3">
@@ -290,21 +467,21 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
                       {(selectedNode.data.payload?.sections || []).map((sec: any, secIdx: number) => (
                         <div key={secIdx} className="bg-[#111827]/50 p-3 border border-white/10 rounded-xl space-y-3">
                           <div className="flex gap-2 items-center">
-                            <input type="text" value={sec.title || ''} onChange={e => { const secs = [...selectedNode.data.payload.sections]; secs[secIdx].title = e.target.value; handleUpdateNode('sections', secs, true); }} className="flex-1 px-3 py-2 text-xs font-bold bg-[#111827] border border-white/10 rounded-lg focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Título de la sección" />
-                            <button onClick={() => { const secs = [...selectedNode.data.payload.sections]; secs.splice(secIdx, 1); handleUpdateNode('sections', secs, true); }} className="p-2 text-[#F43F5E] hover:text-[#fb7185] bg-[#111827] border border-white/10 hover:border-[#F43F5E]/30 rounded-lg transition-colors"><IconTrash size={16}/></button>
+                            <input type="text" value={sec.title || ''} onChange={e => updateSectionTitle(secIdx, e.target.value)} className="flex-1 px-3 py-2 text-xs font-bold bg-[#111827] border border-white/10 rounded-lg focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Título de la sección" />
+                            <button onClick={() => removeSection(secIdx)} className="p-2 text-[#F43F5E] hover:text-[#fb7185] bg-[#111827] border border-white/10 hover:border-[#F43F5E]/30 rounded-lg transition-colors"><IconTrash size={16}/></button>
                           </div>
                           <div className="pl-3 border-l-2 border-[#6B63F0]/30 space-y-2">
                             {(sec.rows || []).map((row: any, rowIdx: number) => (
                               <div key={rowIdx} className="bg-[#111827] p-2.5 border border-white/10 rounded-lg relative flex flex-col gap-2 shadow-sm group">
-                                <button onClick={() => { const secs = [...selectedNode.data.payload.sections]; secs[secIdx].rows.splice(rowIdx, 1); handleUpdateNode('sections', secs, true); }} className="absolute top-2 right-2 p-1 text-[#6B7280] hover:text-[#F43F5E] opacity-0 group-hover:opacity-100 transition-opacity"><IconTrash size={14}/></button>
+                                <button onClick={() => removeRow(secIdx, rowIdx)} className="absolute top-2 right-2 p-1 text-[#6B7280] hover:text-[#F43F5E] opacity-0 group-hover:opacity-100 transition-opacity"><IconTrash size={14}/></button>
                                 <div className="pr-6 flex gap-2">
-                                  <input type="text" value={row.id || ''} onChange={e => { const secs = [...selectedNode.data.payload.sections]; secs[secIdx].rows[rowIdx].id = e.target.value; handleUpdateNode('sections', secs, true); }} className="w-16 px-2 py-1.5 text-xs bg-[#0A0A1A] border border-white/10 rounded-md font-mono focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="ID" />
-                                  <input type="text" value={row.title || ''} onChange={e => { const secs = [...selectedNode.data.payload.sections]; secs[secIdx].rows[rowIdx].title = e.target.value; handleUpdateNode('sections', secs, true); }} className="flex-1 px-2 py-1.5 text-xs font-medium bg-[#0A0A1A] border border-white/10 rounded-md focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Título de Fila" />
+                                  <input type="text" value={row.id || ''} onChange={e => updateRow(secIdx, rowIdx, 'id', e.target.value)} className="w-16 px-2 py-1.5 text-xs bg-[#0A0A1A] border border-white/10 rounded-md font-mono focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="ID" />
+                                  <input type="text" value={row.title || ''} onChange={e => updateRow(secIdx, rowIdx, 'title', e.target.value)} className="flex-1 px-2 py-1.5 text-xs font-medium bg-[#0A0A1A] border border-white/10 rounded-md focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Título de Fila" />
                                 </div>
-                                <input type="text" value={row.description || ''} onChange={e => { const secs = [...selectedNode.data.payload.sections]; secs[secIdx].rows[rowIdx].description = e.target.value; handleUpdateNode('sections', secs, true); }} className="w-full px-2 py-1.5 text-xs bg-[#0A0A1A] border border-white/10 rounded-md focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Descripción (Opcional)" />
+                                <input type="text" value={row.description || ''} onChange={e => updateRow(secIdx, rowIdx, 'description', e.target.value)} className="w-full px-2 py-1.5 text-xs bg-[#0A0A1A] border border-white/10 rounded-md focus:ring-1 focus:ring-[#6B63F0] outline-none text-white placeholder:text-[#4B5563]" placeholder="Descripción (Opcional)" />
                               </div>
                             ))}
-                            <button onClick={() => { const secs = [...selectedNode.data.payload.sections]; if(!secs[secIdx].rows) secs[secIdx].rows = []; secs[secIdx].rows.push({ id: `row_${Math.random().toString(36).substr(2,5)}`, title: 'Nueva Fila', description: '' }); handleUpdateNode('sections', secs, true); }} className="mt-1 text-[11px] text-[#818CF8] font-bold hover:text-[#a78bfa] transition-colors flex items-center gap-1">+ Añadir Fila</button>
+                            <button onClick={() => addRow(secIdx)} className="mt-1 text-[11px] text-[#818CF8] font-bold hover:text-[#a78bfa] transition-colors flex items-center gap-1">+ Añadir Fila</button>
                           </div>
                         </div>
                       ))}
@@ -313,7 +490,7 @@ function BuilderContent({ initialFlows, onSave, onClose }: any) {
                 </div>
               )}
             </div>
-          </div>
+          </CustomScrollbar>
           <div className="p-5 border-t border-white/5 bg-[#0A0A1A]">
             <button onClick={handleDeleteNode} className="w-full py-3 flex items-center justify-center gap-2 text-sm font-bold text-[#F43F5E] bg-[#F43F5E]/10 hover:bg-[#F43F5E]/20 rounded-xl transition-colors shadow-sm"><IconTrash size={18} /> Eliminar Nodo</button>
           </div>

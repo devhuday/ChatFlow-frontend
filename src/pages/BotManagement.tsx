@@ -36,13 +36,20 @@ export default function BotManagement({ bots, onAddBot, onUpdateBot, onDeleteBot
       prompt: '',
       status: BotStatus.ACTIVE,
       flows: [],
-    });
+      extensionId: null,
+      aiMode: 'INTERNAL',
+    } as any);
     setCurrentBotId(null);
     setIsEditing(true);
   };
 
   // Abrir formulario para editar
   const handleEdit = (bot: Bot) => {
+    const legacyAiMode = (bot as any).aiMode ?? (bot as any).botConfig?.aiMode ?? 'INTERNAL';
+    let parsedAiMode = legacyAiMode;
+    if (legacyAiMode === true) parsedAiMode = 'INTERNAL';
+    if (legacyAiMode === false) parsedAiMode = (bot as any).extensionId ? 'EXTERNAL' : 'DISABLED';
+
     const normalizedBot = {
       ...bot,
       name: bot.name || (bot as any).botName || '',
@@ -50,6 +57,8 @@ export default function BotManagement({ bots, onAddBot, onUpdateBot, onDeleteBot
       prompt: bot.prompt || (bot as any).botConfig?.aiPrompt || '',
       status: bot.status || (bot as any).status || BotStatus.ACTIVE,
       flows: parseFlows(bot.flows || (bot as any).botConfig?.responseTree),
+      extensionId: (bot as any).extensionId || null,
+      aiMode: parsedAiMode,
     };
     setFormData(normalizedBot);
     setCurrentBotId(bot.id);

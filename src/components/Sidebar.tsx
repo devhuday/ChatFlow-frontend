@@ -1,13 +1,15 @@
 import { Link } from 'react-router-dom';
-import { IconLayoutDashboard, IconRobot, IconMessageCircle, IconPuzzle, IconSettings, IconLogout } from '@tabler/icons-react';
+import { IconLayoutDashboard, IconRobot, IconMessageCircle, IconPuzzle, IconSettings, IconLogout, IconX } from '@tabler/icons-react';
+import CustomScrollbar from './CustomScrollbar';
 
 interface SidebarProps {
   activeTab: string;
   onLogout: () => void;
   user?: any;
+  onCloseMobile?: () => void;
 }
 
-export default function Sidebar({ activeTab, onLogout, user }: SidebarProps) {
+export default function Sidebar({ activeTab, onLogout, user, onCloseMobile }: SidebarProps) {
   const userName = user?.name || 'Usuario';
   const userEmail = user?.email || 'Administrador';
   const profilePicUrl = user?.profilePicUrl;
@@ -43,17 +45,25 @@ export default function Sidebar({ activeTab, onLogout, user }: SidebarProps) {
   return (
     <div className="w-64 bg-[#07071A]/80 backdrop-blur-xl border-r border-white/5 flex flex-col h-full shadow-2xl relative z-20">
       {/* Logo & Marca */}
-      <div className="h-[60px] flex items-center px-6 border-b border-white/5">
-        <Link to="/dashboard" className="flex items-center gap-2.5 no-underline logo-glow">
+      <div className="h-[60px] flex items-center justify-between px-6 border-b border-white/5 shrink-0">
+        <Link to="/dashboard" onClick={onCloseMobile} className="flex items-center gap-2.5 no-underline logo-glow">
           <div className="w-8 h-8 flex items-center justify-center shrink-0">
             <img src="/logo.png" alt="Chatflow Logo" className="w-full h-full object-contain rounded-xl" onError={(e) => { e.currentTarget.src = '/logo.svg'; }} />
           </div>
           <span className="logo-wordmark text-[20px]">Chatflow</span>
         </Link>
+        {onCloseMobile && (
+          <button 
+            onClick={onCloseMobile} 
+            className="md:hidden p-1.5 text-[#9CA3AF] hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+          >
+            <IconX className="w-5 h-5" stroke={2} />
+          </button>
+        )}
       </div>
 
       {/* Navegación */}
-      <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
+      <CustomScrollbar className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
         <div className="px-3 text-[11px] font-bold text-indigo-300/50 tracking-widest mb-3 mt-2">PRINCIPAL</div>
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
@@ -61,6 +71,7 @@ export default function Sidebar({ activeTab, onLogout, user }: SidebarProps) {
             <Link
               key={item.id}
               to={item.id === 'dashboard' ? '/dashboard' : `/dashboard/${item.id}`}
+              onClick={onCloseMobile}
               className={`w-full flex items-center px-3 py-2.5 text-sm font-medium rounded-xl transition-all duration-200 ${
                 isActive
                   ? 'bg-[#5B4EE8]/20 text-white border border-[#5B4EE8]/30'
@@ -77,7 +88,7 @@ export default function Sidebar({ activeTab, onLogout, user }: SidebarProps) {
             </Link>
           );
         })}
-      </nav>
+      </CustomScrollbar>
 
       {/* Perfil & Logout */}
       <div className="p-4 border-t border-white/5 space-y-3 bg-[#0A0A1A]/50">

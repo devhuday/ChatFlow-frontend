@@ -6,9 +6,9 @@ export function useDashboardStats(isAuthenticated: boolean) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const fetchStats = useCallback(async () => {
+  const fetchStats = useCallback(async (silent = false) => {
     try {
-      setIsLoading(true);
+      if (!silent) setIsLoading(true);
       
       // 1. Calculamos las fechas de los últimos 7 días
       const endDate = new Date();
@@ -56,13 +56,17 @@ export function useDashboardStats(isAuthenticated: boolean) {
     } catch (error) {
       console.error('Error obteniendo estadísticas del dashboard:', error);
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
     if (isAuthenticated) {
       fetchStats();
+      
+      // Polling silencioso cada 5 segundos para actualizar el dashboard en tiempo real
+      const interval = setInterval(() => fetchStats(true), 5000);
+      return () => clearInterval(interval);
     }
 
     // Escuchamos el evento de cuando el backend responde con el token

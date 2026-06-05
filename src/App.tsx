@@ -8,6 +8,7 @@ import { useAuth, AuthenticateWithRedirectCallback } from '@clerk/clerk-react';
 import { useBots } from './hooks/useBots';
 import { useBackendSync } from './hooks/useBackendSync';
 import LandingPage from './pages/LandingPage';
+import Integrations from './pages/Integrations';
 export default function App() {
   const { isLoaded, isSignedIn: isAuthenticated, signOut: logout } = useAuth();
   const location = useLocation();
@@ -46,9 +47,7 @@ export default function App() {
                 <Route path="" element={<Dashboard bots={bots} />} />
                   <Route path="bots" element={<BotManagement bots={bots} onAddBot={addBot} onUpdateBot={updateBot} onDeleteBot={deleteBot} />} />
                   <Route path="chats" element={<ChatInterface bots={bots} />} />
-                  <Route path="integrations" element={
-                    <div className="flex flex-col items-center justify-center h-full text-zinc-400"><div className="text-6xl mb-4">⚙️</div><h3 className="text-xl font-bold text-zinc-900">Sección en Construcción</h3><p className="max-w-xs text-center text-sm mt-2">Estamos trabajando para habilitar la configuración de webhooks y tokens externos en la próxima versión.</p></div>
-                  } />
+                  <Route path="integrations" element={<Integrations />} />
                   <Route path="settings" element={
                     <div className="flex flex-col items-center justify-center h-full text-zinc-400"><div className="text-6xl mb-4">⚙️</div><h3 className="text-xl font-bold text-zinc-900">Sección en Construcción</h3><p className="max-w-xs text-center text-sm mt-2">Estamos trabajando para habilitar la configuración de webhooks y tokens externos en la próxima versión.</p></div>
                   } />

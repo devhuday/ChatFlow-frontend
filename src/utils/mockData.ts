@@ -11,6 +11,8 @@ export const INITIAL_BOTS: Bot[] = [
     messagesSent: 1250,
     messagesReceived: 1100,
     createdAt: '2023-10-01',
+    extensionId: null,
+    aiMode: 'INTERNAL',
     flows: [
       { id: 'f1', trigger: 'hola', response: '¡Hola! ¿En qué puedo ayudarte hoy?' },
       { id: 'f2', trigger: 'precio', response: 'Nuestros precios varían según el plan. ¿Te gustaría ver el catálogo?' }
@@ -19,6 +21,7 @@ export const INITIAL_BOTS: Bot[] = [
   {
     id: '2',
     name: 'SalesBot Pro',
+    aiMode: 'INTERNAL',
     status: BotStatus.ACTIVE,
     apiType: 'Twilio',
     apiToken: '••••••••',
@@ -26,6 +29,7 @@ export const INITIAL_BOTS: Bot[] = [
     messagesSent: 850,
     messagesReceived: 920,
     createdAt: '2023-11-15',
+    extensionId: null,
     flows: [
       { id: 'fs1', trigger: 'casa', response: 'Tenemos opciones increíbles en la zona norte. ¿Buscas comprar o alquilar?' }
     ]
@@ -33,6 +37,7 @@ export const INITIAL_BOTS: Bot[] = [
   {
      id: '3',
      name: 'SupportAI',
+     aiMode: 'DISABLED',
      status: BotStatus.INACTIVE,
      apiType: 'Custom Webhook',
      apiToken: '••••••••',
@@ -40,6 +45,7 @@ export const INITIAL_BOTS: Bot[] = [
      messagesSent: 0,
      messagesReceived: 0,
      createdAt: '2024-01-20',
+     extensionId: null,
      flows: []
   }
 ];

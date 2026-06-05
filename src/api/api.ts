@@ -144,5 +144,47 @@ export const api = {
     const res = await fetch(`${API_URL}/bot/${encodeURIComponent(botName)}/chats/${encodeURIComponent(chatId)}/resume`, { method: 'POST', headers: getHeaders() });
     if (!res.ok) throw new Error('Error reanudando chat');
     return res.json();
+  },
+
+  // --- ARCHIVOS ---
+  uploadFile: async (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    // El navegador asigna el Content-Type automáticamente (con su boundary)
+    const token = localStorage.getItem('jwt_token') || localStorage.getItem('backend_token');
+    const res = await fetch(`${API_URL}/upload/file`, {
+      method: 'POST',
+      headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+      body: formData
+    });
+    if (!res.ok) throw new Error('Error subiendo el archivo');
+    return res.json();
+  },
+
+  // --- EXTENSIONES ---
+  getExtensions: async () => {
+    const res = await fetch(`${API_URL}/extensions/list`, { headers: getHeaders() });
+    if (!res.ok) {
+      if (res.status === 401) throw new Error('Unauthorized');
+      throw new Error('Error obteniendo extensiones');
+    }
+    return res.json();
+  },
+
+  createExtension: async (name: string, webhookUrl: string) => {
+    const res = await fetch(`${API_URL}/extensions/create`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ name, webhookUrl })
+    });
+    if (!res.ok) throw new Error('Error creando extensión');
+    return res.json();
+  },
+
+  deleteExtension: async (id: string) => {
+    const res = await fetch(`${API_URL}/extensions/delete/${id}`, { method: 'DELETE', headers: getHeaders() });
+    if (!res.ok) throw new Error('Error eliminando extensión');
+    return res.json();
   }
 };

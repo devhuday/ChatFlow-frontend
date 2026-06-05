@@ -15,6 +15,7 @@ export interface Flow {
 export interface Bot {
   id: string;
   name: string;
+  aiMode: string | boolean; // Para compatibilidad con datos antiguos
   status: BotStatus;
   apiType: string;
   apiToken: string;
@@ -22,6 +23,7 @@ export interface Bot {
   messagesSent: number;
   messagesReceived: number;
   createdAt: string;
+  extensionId: string | null;
   flows?: Flow[];
 }
 

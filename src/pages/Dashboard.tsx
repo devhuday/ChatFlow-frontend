@@ -158,7 +158,6 @@ const DASH_STYLES = `
     border: 1px solid rgba(255,255,255,0.07);
     border-radius: 24px;
     position: relative;
-    overflow: hidden;
     transition: border-color 0.3s, box-shadow 0.3s;
     box-shadow: 0 16px 48px rgba(0,0,0,0.4);
   }
@@ -269,10 +268,12 @@ export default function Dashboard({ bots }: DashboardProps) {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
           {/* Chart Card */}
-          <div className="lg:col-span-2 section-card dash-animate dash-animate-6">
+          <div className="lg:col-span-2 section-card dash-animate dash-animate-6 z-20">
             {/* Background mesh */}
-            <div className="absolute inset-0 chart-grid-bg pointer-events-none" style={{ maskImage: 'radial-gradient(ellipse 80% 80% at 50% 50%, black 30%, transparent 100%)' }} />
-            <div className="absolute top-0 right-0 w-64 h-64 pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(107,99,240,0.08) 0%, transparent 70%)' }} />
+            <div className="absolute inset-0 overflow-hidden rounded-[24px] pointer-events-none z-0">
+              <div className="absolute inset-0 chart-grid-bg" style={{ maskImage: 'radial-gradient(ellipse 80% 80% at 50% 50%, black 30%, transparent 100%)' }} />
+              <div className="absolute top-0 right-0 w-64 h-64" style={{ background: 'radial-gradient(circle, rgba(107,99,240,0.08) 0%, transparent 70%)' }} />
+            </div>
 
             <div className="relative z-10 p-7 flex flex-col h-full">
               {/* Header */}
@@ -370,8 +371,10 @@ export default function Dashboard({ bots }: DashboardProps) {
           </div>
 
           {/* Bots Card */}
-          <div className="section-card dash-animate dash-animate-7">
-            <div className="absolute top-0 left-0 w-64 h-64 pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(244,114,182,0.06) 0%, transparent 70%)' }} />
+          <div className="section-card dash-animate dash-animate-7 z-10">
+            <div className="absolute inset-0 overflow-hidden rounded-[24px] pointer-events-none z-0">
+              <div className="absolute top-0 left-0 w-64 h-64" style={{ background: 'radial-gradient(circle, rgba(244,114,182,0.06) 0%, transparent 70%)' }} />
+            </div>
 
             <div className="relative z-10 p-7 flex flex-col h-full">
               <div style={{ display:'flex', alignItems:'center', justifyItems: 'space-between', justifyContent:'space-between', marginBottom:'20px' }}>

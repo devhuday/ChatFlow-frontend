@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { api } from '../api/api';
-import type { Chat, Bot, Message } from '../utils/types';
+import type { Chat, Bot } from '../utils/types';
 
 export function useChats(bots: Bot[]) {
   const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
@@ -26,6 +26,24 @@ export function useChats(bots: Bot[]) {
         const sortedMsgs = (c.messages || []).sort((a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
         const lastMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
         
+        const getMessagePreview = (m: any) => {
+          if (!m) return 'Sin mensajes';
+          let text = m.content;
+          if (m.type === 'image' && !text) return 'Imagen adjunta';
+          if (m.type === 'document') return m.fileName || 'Documento adjunto';
+          try {
+            if (typeof m.content === 'string' && (m.content.startsWith('{') || m.content.startsWith('['))) {
+              const parsed = JSON.parse(m.content);
+              if (parsed.type && parsed.payload) {
+                return parsed.payload.text || parsed.payload.caption || parsed.payload.description || 'Contenido interactivo';
+              } else if (parsed.buttons || parsed.url || parsed.sections) {
+                return parsed.text || parsed.caption || parsed.description || 'Contenido interactivo';
+              }
+            }
+          } catch (e) { /* ignore */ }
+          return text;
+        };
+
         let formattedPhone = 'Desconocido';
         if (c.customerPhone) {
           const numberPart = c.customerPhone.split('@')[0];
@@ -42,14 +60,40 @@ export function useChats(bots: Bot[]) {
           userName: formattedPhone,
           userPhone: formattedPhone,
           botId: botName,
-          lastMessage: lastMsg ? lastMsg.content : 'Sin mensajes',
+          lastMessage: getMessagePreview(lastMsg),
           lastTimestamp: lastMsg ? new Date(lastMsg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
-          messages: sortedMsgs.map((m: any) => ({
-            id: m.id,
-            text: m.content,
-            sender: m.role === 'bot' ? 'bot' : 'user',
-            timestamp: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }))
+          messages: sortedMsgs.map((m: any) => {
+            let actionType = m.type || 'text';
+            let payload = m.payload || null;
+            let text = m.content;
+
+            // Intentar parsear si content es un JSON string (mensajes enriquecidos guardados)
+            try {
+              if (typeof m.content === 'string' && (m.content.startsWith('{') || m.content.startsWith('['))) {
+                const parsed = JSON.parse(m.content);
+                if (parsed.type && parsed.payload) {
+                  actionType = parsed.type;
+                  payload = parsed.payload;
+                  text = payload.text || payload.caption || payload.description || 'Contenido interactivo';
+                } else if (parsed.buttons || parsed.url || parsed.sections) {
+                  actionType = parsed.buttons ? 'buttons' : parsed.url ? (parsed.fileName ? 'document' : 'image') : parsed.sections ? 'list' : 'text';
+                  payload = parsed;
+                  text = payload.text || payload.caption || payload.description || 'Contenido interactivo';
+                }
+              }
+            } catch (e) { /* ignore */ }
+
+            return {
+              id: m.id,
+              text: text || 'Mensaje interactivo',
+              actionType,
+              payload,
+              mediaUrl: m.mediaUrl || payload?.url,
+              fileName: m.fileName || payload?.fileName,
+              sender: m.role === 'bot' ? 'bot' : 'user',
+              timestamp: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+          })
         };
       });
       
@@ -100,9 +144,11 @@ export function useChats(bots: Bot[]) {
     if (!activeChat || !selectedBotId) return;
 
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    const tempMessage: Message = {
+    const tempMessage: any = {
       id: tempId,
       text: textToSend,
+      actionType: 'text',
+      payload: null,
       sender: 'bot',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };

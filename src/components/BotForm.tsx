@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { type Bot } from '../utils/types';
 import { AI_MODELS } from '../utils/botConstants';
 import VisualFlowBuilder from './VisualFlowBuilder';
+import { api } from '../api/api';
+import { IconPuzzle, IconChevronDown, IconCheck, IconSparkles, IconHandClick } from '@tabler/icons-react';
+import CustomScrollbar from './CustomScrollbar';
 
 interface BotFormProps {
   formData: Partial<Bot>;
@@ -15,7 +18,19 @@ interface BotFormProps {
 
 export default function BotForm({ formData, setFormData, onSave, onCancel, isSaving, isEditing }: BotFormProps) {
   const [isDropdownOpen, setIsDropdownOpen] = useState<boolean>(false);
+  const [isExtensionDropdownOpen, setIsExtensionDropdownOpen] = useState<boolean>(false);
   const [isVisualBuilderOpen, setIsVisualBuilderOpen] = useState<boolean>(false);
+
+  const [extensions, setExtensions] = useState<any[]>([]);
+  const [processingMode, setProcessingMode] = useState<'DISABLED' | 'INTERNAL' | 'EXTERNAL'>(() => {
+    if (formData.aiMode === 'EXTERNAL' || (formData.aiMode === false && formData.extensionId)) return 'EXTERNAL';
+    if (formData.aiMode === 'DISABLED' || (formData.aiMode === false && !formData.extensionId)) return 'DISABLED';
+    return 'INTERNAL';
+  });
+
+  useEffect(() => {
+    api.getExtensions().then(res => setExtensions(res || [])).catch(e => console.error('Error fetching extensions:', e));
+  }, []);
 
   return (
     <>
@@ -66,12 +81,12 @@ export default function BotForm({ formData, setFormData, onSave, onCancel, isSav
         </button>
       </div>
 
-      <div className="p-6 space-y-8 overflow-y-auto max-h-[calc(100vh-190px)]">
+      <CustomScrollbar className="p-6 space-y-8 overflow-y-auto max-h-[calc(100vh-190px)]">
         {/* Configuración Básica */}
         <section>
           <h3 className="text-xs font-bold text-white uppercase tracking-widest mb-4 border-b border-white/10 pb-2">Configuración Básica</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="md:col-span-2">
+          <div className="grid grid-cols-1 gap-6">
+            <div>
               <label className="block text-xs font-bold text-[#9CA3AF] mb-1.5 uppercase tracking-wider">Nombre del Bot</label>
               <input
                 type="text"
@@ -81,8 +96,51 @@ export default function BotForm({ formData, setFormData, onSave, onCancel, isSav
                 placeholder="Ej: Asistente de Ventas"
               />
             </div>
+          </div>
+        </section>
 
-            <div className="md:col-span-2">
+        {/* Modo de Procesamiento */}
+        <section>
+          <h3 className="text-xs font-bold text-white uppercase tracking-widest mb-4 border-b border-white/10 pb-2">Modo de Procesamiento</h3>
+          
+          <div className="flex bg-[#0A0A1A]/50 p-1 rounded-xl border border-white/10 mb-6">
+            <button
+              type="button"
+              onClick={() => { setProcessingMode('DISABLED'); setFormData({ ...formData, extensionId: null, aiMode: 'DISABLED' }); }}
+              className={`flex-1 py-2.5 text-[11px] sm:text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 sm:gap-2 ${processingMode === 'DISABLED' ? 'bg-[#6B63F0] text-white shadow-md' : 'text-[#9CA3AF] hover:text-white'}`}
+            >
+              <IconHandClick size={18} /> <span className="hidden sm:inline">Solo Flujos</span><span className="sm:hidden">Manual</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setProcessingMode('INTERNAL'); setFormData({ ...formData, extensionId: null, aiMode: 'INTERNAL' }); }}
+              className={`flex-1 py-2.5 text-[11px] sm:text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 sm:gap-2 ${processingMode === 'INTERNAL' ? 'bg-[#6B63F0] text-white shadow-md' : 'text-[#9CA3AF] hover:text-white'}`}
+            >
+              <IconSparkles size={18} /> <span className="hidden sm:inline">IA de Chatflow</span><span className="sm:hidden">IA Interna</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setProcessingMode('EXTERNAL'); setFormData({ ...formData, aiMode: 'EXTERNAL' }); }}
+              className={`flex-1 py-2.5 text-[11px] sm:text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 sm:gap-2 ${processingMode === 'EXTERNAL' ? 'bg-[#6B63F0] text-white shadow-md' : 'text-[#9CA3AF] hover:text-white'}`}
+            >
+              <IconPuzzle size={18} /> <span className="hidden sm:inline">Integración Externa</span><span className="sm:hidden">Webhook</span>
+            </button>
+          </div>
+
+          {processingMode === 'DISABLED' && (
+            <div className="space-y-6 animate-fade-in">
+              <div className="bg-[#111827]/50 p-6 rounded-xl border border-white/10 text-center flex flex-col items-center">
+                <div className="w-12 h-12 bg-white/5 text-[#9CA3AF] rounded-full flex items-center justify-center mb-3 shadow-inner">
+                  <IconHandClick size={24} />
+                </div>
+                <h4 className="text-white font-bold mb-2">IA Desactivada</h4>
+                <p className="text-sm text-[#9CA3AF] max-w-md leading-relaxed">El bot solo responderá si el usuario envía una palabra clave exacta definida en tus flujos visuales (DAG). Cualquier otro mensaje libre será ignorado de forma predeterminada.</p>
+              </div>
+            </div>
+          )}
+
+          {processingMode === 'INTERNAL' && (
+            <div className="space-y-6 animate-fade-in">
               <div className="relative">
                 <label className="block text-xs font-bold text-[#9CA3AF] mb-1.5 uppercase tracking-wider">Modelo de Inteligencia Artificial</label>
                 <button
@@ -101,13 +159,11 @@ export default function BotForm({ formData, setFormData, onSave, onCancel, isSav
                       </div>
                     );
                   })()}
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={`w-4 h-4 text-[#6B7280] transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-                  </svg>
+                  <IconChevronDown size={16} className={`text-[#6B7280] transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {isDropdownOpen && (
-                  <div className="absolute z-20 w-full mt-1 bg-[#111827] border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.5)] overflow-y-auto max-h-[180px]">
+                  <CustomScrollbar className="absolute z-20 w-full mt-1 bg-[#111827] border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.5)] overflow-y-auto max-h-[180px]">
                     {AI_MODELS.map((model) => (
                       <button
                         key={model.id}
@@ -124,34 +180,98 @@ export default function BotForm({ formData, setFormData, onSave, onCancel, isSav
                           <span className="text-xs text-[#9CA3AF]">{model.provider}</span>
                         </div>
                         {formData.apiType === model.id && (
-                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-[#818CF8] ml-auto">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                          </svg>
+                          <IconCheck size={16} className="text-[#818CF8] ml-auto" stroke={2.5} />
                         )}
                       </button>
                     ))}
-                  </div>
+                  </CustomScrollbar>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#9CA3AF] mb-1.5 uppercase tracking-wider">Cerebro / Prompt de IA</label>
+                <p className="text-xs text-[#9CA3AF] mb-3">
+                  Define la personalidad y el contexto de tu bot. Las instrucciones aquí dictarán cómo la Inteligencia Artificial responderá a los mensajes no programados.
+                </p>
+                <textarea
+                  value={formData.prompt || ''}
+                  onChange={(e) => setFormData({ ...formData, prompt: e.target.value })}
+                  className="w-full h-32 px-4 py-3 bg-[#0A0A1A]/50 border border-white/10 rounded-xl focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none transition-all resize-y text-white placeholder:text-[#4B5563]"
+                  placeholder="Ej: Eres un vendedor experto para una tienda de zapatos. Tu objetivo es ayudar al cliente a encontrar su talla y cerrar la venta. Sé amable y usa emojis."
+                ></textarea>
+              </div>
+            </div>
+          )}
+
+          {processingMode === 'EXTERNAL' && (
+            <div className="space-y-6 animate-fade-in">
+              <div>
+                <label className="block text-xs font-bold text-[#9CA3AF] mb-1.5 uppercase tracking-wider">Seleccionar Extensión</label>
+                <p className="text-xs text-[#9CA3AF] mb-3">
+                  Los mensajes que no coincidan con ningún flujo (DAG) serán enviados a este Webhook mediante una petición POST.
+                </p>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsExtensionDropdownOpen(!isExtensionDropdownOpen)}
+                    className="w-full flex items-center justify-between px-4 py-3 bg-[#0A0A1A]/50 border border-white/10 rounded-xl focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] transition-all text-left hover:border-[#6B63F0]/50 text-white"
+                  >
+                    {(() => {
+                      const currentExt = extensions.find(e => e.id === (formData as any).extensionId);
+                      return currentExt ? (
+                        <div className="flex items-center gap-3 overflow-hidden pr-2">
+                          <div className="w-8 h-8 rounded-lg bg-[#6B63F0]/20 flex items-center justify-center text-[#818CF8] shrink-0 border border-[#6B63F0]/30">
+                            <IconPuzzle size={18} stroke={1.5} />
+                          </div>
+                          <div className="flex flex-col overflow-hidden">
+                            <span className="text-sm font-bold text-white truncate">{currentExt.name}</span>
+                            <span className="text-[11px] text-[#9CA3AF] truncate mt-0.5">{currentExt.webhookUrl}</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-[#9CA3AF] text-sm">-- Selecciona una extensión --</span>
+                      );
+                    })()}
+                    <IconChevronDown size={16} className={`text-[#6B7280] shrink-0 transition-transform ${isExtensionDropdownOpen ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {isExtensionDropdownOpen && (
+                    <CustomScrollbar className="absolute z-20 w-full mt-1 bg-[#111827] border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.5)] overflow-y-auto max-h-[220px] animate-fade-in-fast">
+                      {extensions.map((ext) => (
+                        <button
+                          key={ext.id}
+                          type="button"
+                          onClick={() => {
+                            setFormData({ ...formData, extensionId: ext.id });
+                            setIsExtensionDropdownOpen(false);
+                          }}
+                          className={`w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left border-b border-white/5 last:border-0 ${(formData as any).extensionId === ext.id ? 'bg-[#6B63F0]/20' : ''}`}
+                        >
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
+                            (formData as any).extensionId === ext.id 
+                              ? 'bg-[#6B63F0]/30 text-[#818CF8] border-[#6B63F0]/50' 
+                              : 'bg-white/5 text-[#9CA3AF] border-white/10'
+                          }`}>
+                            <IconPuzzle size={18} stroke={1.5} />
+                          </div>
+                          <div className="flex flex-col overflow-hidden">
+                            <span className="text-sm font-bold text-white truncate">{ext.name}</span>
+                            <span className="text-[11px] text-[#9CA3AF] truncate mt-0.5">{ext.webhookUrl}</span>
+                          </div>
+                          {(formData as any).extensionId === ext.id && (
+                            <IconCheck size={16} className="text-[#818CF8] ml-auto shrink-0" stroke={2.5} />
+                          )}
+                        </button>
+                      ))}
+                    </CustomScrollbar>
+                  )}
+                </div>
+                {extensions.length === 0 && (
+                  <p className="text-xs text-[#F43F5E] mt-2 font-medium">No tienes extensiones creadas. Ve a la sección "Integraciones" para crear una.</p>
                 )}
               </div>
             </div>
-          </div>
-        </section>
-
-        {/* Configuración de IA */}
-        <section>
-          <div className="flex items-center gap-2 mb-4 border-b border-white/10 pb-2">
-            <span className="text-xl">✨</span>
-            <h3 className="text-xs font-bold text-white uppercase tracking-widest">Cerebro / Prompt de IA</h3>
-          </div>
-          <p className="text-xs text-[#9CA3AF] mb-3">
-            Define la personalidad y el contexto de tu bot. Las instrucciones aquí dictarán cómo la Inteligencia Artificial responderá a los mensajes no programados.
-          </p>
-          <textarea
-            value={formData.prompt || ''}
-            onChange={(e) => setFormData({ ...formData, prompt: e.target.value })}
-            className="w-full h-32 px-4 py-3 bg-[#0A0A1A]/50 border border-white/10 rounded-xl focus:ring-1 focus:ring-[#6B63F0] focus:border-[#6B63F0] outline-none transition-all resize-y text-white placeholder:text-[#4B5563]"
-            placeholder="Ej: Eres un vendedor experto para una tienda de zapatos. Tu objetivo es ayudar al cliente a encontrar su talla y cerrar la venta. Sé amable y usa emojis."
-          ></textarea>
+          )}
         </section>
 
         {/* Gestión de Flujos (Flows) */}
@@ -172,7 +292,7 @@ export default function BotForm({ formData, setFormData, onSave, onCancel, isSav
             </button>
           </div>
         </section>
-      </div>
+      </CustomScrollbar>
       </div>
     </>
   );
